@@ -6,84 +6,23 @@
    También funciona si el nombre termina en .jpg/.png/.webp/etc.
 ========================================================= */
 
-function obtenerVigenciaDesdeNombreAviso(valor) {
-    const texto = String(valor || "");
-    const coincidencia = texto.match(
-        /_desde_(\d{4}-\d{2}-\d{2})_hasta_(\d{4}-\d{2}-\d{2})/i
-    );
-
-    if (!coincidencia) return null;
-
-    const desde = new Date(coincidencia[1] + "T00:00:00");
-    const hasta = new Date(coincidencia[2] + "T23:59:59.999");
-
-    if (Number.isNaN(desde.getTime()) || Number.isNaN(hasta.getTime())) {
-        return null;
-    }
-
-    return { desde, hasta };
+function fechaChileAvisos(ahora = new Date()) {
+    const partes = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Santiago",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(ahora);
+    const valor = tipo => partes.find(p => p.type === tipo).value;
+    return `${valor("year")}-${valor("month")}-${valor("day")}`;
 }
-
-function obtenerTextoIdentificadorAviso(aviso) {
-    if (typeof aviso === "string") return aviso;
-    if (!aviso || typeof aviso !== "object") return "";
-
-    return [
-        aviso.archivo,
-        aviso.imagen,
-        aviso.src,
-        aviso.url,
-        aviso.nombre,
-        aviso.titulo
-    ].filter(Boolean).join(" ");
-}
-
 function avisoEstaVigente(aviso, ahora = new Date()) {
     if (!aviso) return false;
-
-    /* 1) Preferimos las fechas explícitas que genera GitHub Actions. */
-    const desdeTexto =
-        aviso && typeof aviso === "object"
-            ? String(aviso.desde || "").trim()
-            : "";
-
-    const hastaTexto =
-        aviso && typeof aviso === "object"
-            ? String(aviso.hasta || "").trim()
-            : "";
-
-    let desde = null;
-    let hasta = null;
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(desdeTexto)) {
-        desde = new Date(desdeTexto + "T00:00:00");
-    }
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(hastaTexto)) {
-        hasta = new Date(hastaTexto + "T23:59:59.999");
-    }
-
-    /* 2) Si el JSON no trae fechas, las intentamos leer del nombre. */
-    if (!desde && !hasta) {
-        const vigenciaNombre = obtenerVigenciaDesdeNombreAviso(
-            obtenerTextoIdentificadorAviso(aviso)
-        );
-
-        if (vigenciaNombre) {
-            desde = vigenciaNombre.desde;
-            hasta = vigenciaNombre.hasta;
-        }
-    }
-
-    if (desde && ahora < desde) return false;
-    if (hasta && ahora > hasta) return false;
-
-    return true;
+    const nombre = typeof aviso === "string" ? aviso : [aviso.nombre,aviso.ruta,aviso.archivo].filter(Boolean).join(" ");
+    const desde = aviso.desde || nombre.match(/_desde_(\d{4}-\d{2}-\d{2})/i)?.[1] || "";
+    const hasta = aviso.hasta || nombre.match(/_hasta_(\d{4}-\d{2}-\d{2})/i)?.[1] || "";
+    const valida = f => !f || (/^\d{4}-\d{2}-\d{2}$/.test(f) && !isNaN(Date.parse(f)) && new Date(f).toISOString().slice(0,10) === f);
+    if (!valida(desde) || !valida(hasta)) return false;
+    const hoy = fechaChileAvisos(ahora);
+    return (!desde || hoy >= desde) && (!hasta || hoy <= hasta);
 }
-
-function seleccionarAvisoVigente(avisos) {
-    if (!Array.isArray(avisos)) return null;
-    return avisos.find(aviso => avisoEstaVigente(aviso)) || null;
+function seleccionarAvisosVigentes(avisos, ahora = new Date()) {
+    return Array.isArray(avisos) ? avisos.filter(a => avisoEstaVigente(a, ahora)).sort((a,b) => (Date.parse(b.fecha)||0)-(Date.parse(a.fecha)||0) || (Number(b.numero)||0)-(Number(a.numero)||0)) : [];
 }
 
 /* =========================================================
@@ -2977,368 +2916,72 @@ document.addEventListener("DOMContentLoaded", function () {
         );
 
 
-    const tituloAvisoImportante =
-        document.getElementById(
-            "tituloAvisoImportante"
-        );
-
-
-    const textoAvisoImportante =
-        document.getElementById(
-            "textoAvisoImportante"
-        );
-
-
-    const fechaAvisoImportante =
-        document.getElementById(
-            "fechaAvisoImportante"
-        );
-
-
-    const contenidoAvisoImportante =
-        document.getElementById(
-            "contenidoAvisoImportante"
-        );
-
-
-    const botonAvisoImportante =
-        document.getElementById(
-            "botonAvisoImportante"
-        );
-
-
-    function ocultarAvisoImportante() {
-
-        if (seccionAvisoImportante) {
-            seccionAvisoImportante.hidden =
-                true;
-        }
-
-
-        if (botonIrAvisoImportante) {
-            botonIrAvisoImportante.hidden =
-                true;
-        }
-
-    }
-
-
-    function mostrarAvisoImportante(
-        aviso
-    ) {
-
-        if (
-            !seccionAvisoImportante ||
-            !aviso
-        ) {
-            return;
-        }
-
-
-        seccionAvisoImportante.hidden =
-            false;
-
-
-        if (botonIrAvisoImportante) {
-            botonIrAvisoImportante.hidden =
-                false;
-        }
-
-
-        if (tituloAvisoImportante) {
-
-            tituloAvisoImportante.textContent =
-                aviso.titulo ||
-                (
-                    "Aviso N.º " +
-                    aviso.numero
-                );
-
-        }
-
-
-        if (textoAvisoImportante) {
-
-            textoAvisoImportante.textContent =
-                aviso.texto ||
-                "";
-
-        }
-
-
-        if (fechaAvisoImportante) {
-
-            const fechaVisible =
-                formatearFechaPublicacion(
-                    aviso.fecha
-                );
-
-
-            fechaAvisoImportante.textContent =
-                fechaVisible
-                    ? "Publicado el " +
-                      fechaVisible
-                    : "";
-
-        }
-
-
-        if (contenidoAvisoImportante) {
-
-            contenidoAvisoImportante.innerHTML =
-                "";
-
-
-            if (
-                aviso.tipo ===
-                    "imagen" &&
-                typeof aviso.ruta ===
-                    "string"
-            ) {
-
-                const imagen =
-                    document.createElement(
-                        "img"
-                    );
-
-
-                imagen.src =
-                    aviso.ruta;
-
-
-                imagen.alt =
-                    aviso.titulo ||
-                    (
-                        "Aviso N.º " +
-                        aviso.numero
-                    );
-
-
-                imagen.className =
-                    "imagen-aviso-importante";
-
-                imagen.tabIndex =
-                    0;
-
-                imagen.setAttribute(
-                    "role",
-                    "button"
-                );
-
-                imagen.setAttribute(
-                    "aria-label",
-                    "Ampliar " + imagen.alt
-                );
-
-
-                imagen.loading =
-                    "lazy";
-
-
-                imagen.decoding =
-                    "async";
-
-
-                contenidoAvisoImportante.appendChild(
-                    imagen
-                );
-
-            } else if (
-                aviso.tipo ===
-                    "pdf" &&
-                typeof aviso.preview ===
-                    "string" &&
-                aviso.preview
-            ) {
-
-                const imagen =
-                    document.createElement(
-                        "img"
-                    );
-
-
-                imagen.src =
-                    aviso.preview;
-
-
-                imagen.alt =
-                    "Vista previa del Aviso N.º " +
-                    aviso.numero;
-
-
-                imagen.className =
-                    "imagen-aviso-importante";
-
-                imagen.tabIndex =
-                    0;
-
-                imagen.setAttribute(
-                    "role",
-                    "button"
-                );
-
-                imagen.setAttribute(
-                    "aria-label",
-                    "Ampliar " + imagen.alt
-                );
-
-
-                imagen.loading =
-                    "lazy";
-
-
-                imagen.decoding =
-                    "async";
-
-
-                contenidoAvisoImportante.appendChild(
-                    imagen
-                );
-
+    const listaAvisos = document.getElementById("listaAvisosImportantes");
+    let avisosDisponibles = [];
+    let firmaAvisos = null;
+    function actualizarAvisosImportantes() {
+        if (!seccionAvisoImportante || !listaAvisos) return;
+        const vigentes = seleccionarAvisosVigentes(avisosDisponibles);
+        const firma = JSON.stringify(vigentes);
+        if (firma === firmaAvisos) return;
+        firmaAvisos = firma;
+        listaAvisos.replaceChildren();
+        seccionAvisoImportante.hidden = !vigentes.length;
+        if (botonIrAvisoImportante) botonIrAvisoImportante.hidden = !vigentes.length;
+        const crear = (tag, clase, texto) => {
+            const el = document.createElement(tag);
+            if (clase) el.className = clase;
+            if (texto) el.textContent = texto;
+            return el;
+        };
+        vigentes.forEach(aviso => {
+            const titulo = aviso.titulo || `Aviso N.º ${aviso.numero}`;
+            const tarjeta = crear("article", "aviso-importante-contenido");
+            const icono = crear("div", "aviso-importante-icono", "🚨");
+            icono.setAttribute("aria-hidden", "true");
+            const cuerpo = crear("div", "aviso-importante-cuerpo");
+            const superior = crear("div", "aviso-importante-superior");
+            const fecha = formatearFechaPublicacion(aviso.fecha);
+            superior.append(crear("span", "aviso-importante-etiqueta", "AVISO IMPORTANTE"), crear("span", "fecha-aviso-importante", fecha ? "Publicado el " + fecha : ""));
+            cuerpo.append(superior, crear("h3", "", titulo));
+            if (aviso.texto) cuerpo.append(crear("p", "texto-aviso-importante", aviso.texto));
+            const formatoFecha = f => f ? f.split("-").reverse().join("/") : "";
+            if (aviso.desde || aviso.hasta) cuerpo.append(crear("p", "fecha-aviso-importante", [aviso.desde ? "Desde " + formatoFecha(aviso.desde) : "", aviso.hasta ? "Hasta " + formatoFecha(aviso.hasta) : ""].filter(Boolean).join(" · ")));
+            const tipo = aviso.tipo === "pdf" ? "pdf" : "imagen";
+            const ruta = aviso.ruta;
+            if (typeof ruta === "string" && ruta.trim() && aviso.tipo !== "texto") {
+                const abrir = origen => abrirVisorGeneral(ruta, tipo, titulo, origen);
+                const preview = tipo === "pdf" ? aviso.preview : ruta;
+                if (preview) {
+                    const contenido = crear("div", "contenido-aviso-importante");
+                    const imagen = crear("img", "imagen-aviso-importante");
+                    imagen.src = preview; imagen.alt = titulo; imagen.loading = "lazy"; imagen.decoding = "async";
+                    imagen.tabIndex = 0; imagen.setAttribute("role", "button"); imagen.setAttribute("aria-label", "Ampliar " + titulo);
+                    imagen.addEventListener("click", () => abrir(imagen));
+                    imagen.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(imagen); } });
+                    contenido.append(imagen); cuerpo.append(contenido);
+                }
+                const boton = crear("button", "boton-aviso-importante", "🔎 Ver aviso ampliado");
+                boton.type = "button"; boton.addEventListener("click", () => abrir(boton)); cuerpo.append(boton);
             }
-
-        }
-
-
-        if (botonAvisoImportante) {
-
-            const tieneArchivo =
-                typeof aviso.ruta ===
-                    "string" &&
-                aviso.ruta.trim() !== "" &&
-                aviso.tipo !==
-                    "texto";
-
-
-            botonAvisoImportante.hidden =
-                !tieneArchivo;
-
-
-            if (tieneArchivo) {
-
-                botonAvisoImportante.href =
-                    aviso.ruta;
-
-                botonAvisoImportante.dataset.rutaAviso =
-                    aviso.ruta;
-
-                botonAvisoImportante.dataset.tipoAviso =
-                    aviso.tipo;
-
-                botonAvisoImportante.removeAttribute(
-                    "target"
-                );
-
-                botonAvisoImportante.textContent =
-                    aviso.tipo === "pdf"
-                        ? "🔎 Ver aviso ampliado"
-                        : "🔎 Presiona para ampliar";
-
-            }
-
-        }
-
+            tarjeta.append(icono,cuerpo); listaAvisos.append(tarjeta);
+        });
     }
-
-
     async function cargarAvisoImportante() {
-
-        if (!seccionAvisoImportante) {
-            return;
-        }
-
-
+        if (!listaAvisos) return;
         try {
-
-            const separador =
-                ARCHIVO_LISTA_AVISOS.includes(
-                    "?"
-                )
-                    ? "&"
-                    : "?";
-
-
-            const respuesta =
-                await fetch(
-                    ARCHIVO_LISTA_AVISOS +
-                    separador +
-                    "v=" +
-                    Date.now(),
-                    {
-                        cache:
-                            "no-store"
-                    }
-                );
-
-
-            if (!respuesta.ok) {
-
-                ocultarAvisoImportante();
-
-                return;
-
-            }
-
-
-            const avisos =
-                await respuesta.json();
-
-
-            if (
-                !Array.isArray(
-                    avisos
-                ) ||
-                avisos.length === 0
-            ) {
-
-                ocultarAvisoImportante();
-
-                return;
-
-            }
-
-
-            const avisoVigente = seleccionarAvisoVigente(avisos);
-        if (avisoVigente) {
-            mostrarAvisoImportante(avisoVigente);
-        } else {
-            ocultarAvisoImportante();
-
-            if (contenidoAvisoImportante) {
-                contenidoAvisoImportante.innerHTML = "";
-            }
-
-            if (botonAvisoImportante) {
-                botonAvisoImportante.hidden = true;
-                botonAvisoImportante.removeAttribute("href");
-                delete botonAvisoImportante.dataset.rutaAviso;
-                delete botonAvisoImportante.dataset.tipoAviso;
-            }
-        }
-
-
-            console.log(
-                "Aviso importante cargado:",
-                avisos[0].nombre
-            );
-
-        } catch (error) {
-
-            ocultarAvisoImportante();
-
-
-            console.warn(
-                "No hay aviso importante disponible:",
-                error
-            );
-
-        }
-
+            const respuesta = await fetch(ARCHIVO_LISTA_AVISOS + "?v=" + Date.now(), {cache:"no-store"});
+            if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
+            const datos = await respuesta.json();
+            if (!Array.isArray(datos)) throw new Error("Listado inválido");
+            avisosDisponibles = datos;
+        } catch (error) { console.warn("No se pudo actualizar el listado de avisos", error); }
+        actualizarAvisosImportantes();
     }
-
-
     cargarAvisoImportante();
-
+    setInterval(actualizarAvisosImportantes, 15000);
+    setInterval(cargarAvisoImportante, 300000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { actualizarAvisosImportantes(); cargarAvisoImportante(); } });
 
     /* =====================================================
        SISTEMA AUTOMÁTICO DE COMUNICADOS
@@ -6296,114 +5939,6 @@ if (listaNoticiasParaAmpliar) {
     }
 
 
-    /* Imagen/preview del aviso */
-    if (contenidoAvisoImportante) {
-
-        contenidoAvisoImportante.addEventListener(
-            "click",
-            function (evento) {
-
-                const imagen =
-                    evento.target.closest(
-                        ".imagen-aviso-importante"
-                    );
-
-                if (!imagen) {
-                    return;
-                }
-
-                abrirVisorGeneral(
-                    imagen.currentSrc ||
-                    imagen.src,
-                    "imagen",
-                    imagen.alt,
-                    imagen
-                );
-
-            }
-        );
-
-
-        contenidoAvisoImportante.addEventListener(
-            "keydown",
-            function (evento) {
-
-                const imagen =
-                    evento.target.closest(
-                        ".imagen-aviso-importante"
-                    );
-
-                if (
-                    !imagen ||
-                    (
-                        evento.key !== "Enter" &&
-                        evento.key !== " "
-                    )
-                ) {
-                    return;
-                }
-
-                evento.preventDefault();
-
-                abrirVisorGeneral(
-                    imagen.currentSrc ||
-                    imagen.src,
-                    "imagen",
-                    imagen.alt,
-                    imagen
-                );
-
-            }
-        );
-
-    }
-
-
-    /* Botón principal del aviso:
-       abre siempre dentro del visor, tanto imágenes como PDF. */
-    if (botonAvisoImportante) {
-
-        botonAvisoImportante.addEventListener(
-            "click",
-            function (evento) {
-
-                const ruta =
-                    botonAvisoImportante.dataset.rutaAviso ||
-                    botonAvisoImportante.getAttribute(
-                        "href"
-                    );
-
-                const tipo =
-                    botonAvisoImportante.dataset.tipoAviso ||
-                    (
-                        /\.pdf(?:$|\?)/i.test(
-                            ruta || ""
-                        )
-                            ? "pdf"
-                            : "imagen"
-                    );
-
-                if (!ruta || ruta === "#") {
-                    return;
-                }
-
-                evento.preventDefault();
-
-                abrirVisorGeneral(
-                    ruta,
-                    tipo,
-                    tituloAvisoImportante
-                        ? tituloAvisoImportante.textContent
-                        : "Aviso Importante",
-                    botonAvisoImportante
-                );
-
-            }
-        );
-
-    }
-
-
     /* =====================================================
        MEJORAS INTEGRALES: BUSCADOR, RUTA, HORARIOS Y ARCHIVOS
     ===================================================== */
@@ -6614,7 +6149,7 @@ if (listaNoticiasParaAmpliar) {
         const href=a.getAttribute("href")||"";
         if(!/\.(pdf|docx?|pptx?|xlsx?|jpg|jpeg|png|webp)(?:[?#]|$)/i.test(href)) return;
         if(/^https?:\/\//i.test(href) && !href.startsWith(location.origin)) return;
-        if(a.id==="botonAvisoImportante") return;
+        if(a.closest("#avisoImportanteInicio")) return;
         e.preventDefault();
         try {
             const r=await fetch(href,{method:"HEAD",cache:"no-store"});

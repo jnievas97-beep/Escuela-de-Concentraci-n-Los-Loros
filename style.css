@@ -18820,3 +18820,11 @@ body.portal-2027 #protocolos a.boton-documento {
   justify-content: center !important;
   vertical-align: middle !important;
 }
+
+/* Avisos simultáneos · 20261202 */
+#avisoImportanteInicio .lista-avisos-importantes {display:grid;gap:18px;grid-template-columns:minmax(0,1fr);}
+#tituloAvisosImportantes {color:var(--azul-oscuro);margin:0 0 18px;text-align:center;font-family:Georgia,serif;}
+#avisoImportanteInicio .aviso-importante-cuerpo h3 {margin:4px 0 7px;color:#8f261f;font-family:Georgia,serif;font-size:clamp(1.3rem,3vw,1.8rem);line-height:1.25;}
+#avisoImportanteInicio .boton-aviso-importante {border:0;cursor:pointer;font:inherit;font-weight:800;}
+#avisoImportanteInicio .imagen-aviso-importante {cursor:zoom-in;}
+#avisoImportanteInicio :focus-visible {outline:3px solid var(--azul-oscuro);outline-offset:4px;}
