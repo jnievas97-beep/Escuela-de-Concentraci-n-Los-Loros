@@ -619,19 +619,18 @@ jobs:
                   ZoneInfo("America/Santiago")
               ).date()
 
-              if fecha_desde:
-                  if hoy < datetime.strptime(
-                      fecha_desde,
-                      "%Y-%m-%d"
-                  ).date():
-                      continue
-
-              if fecha_hasta:
-                  if hoy > datetime.strptime(
-                      fecha_hasta,
-                      "%Y-%m-%d"
-                  ).date():
-                      continue
+              # Incluir avisos futuros y vigentes; el navegador controla las fechas.
+              try:
+                  inicio = datetime.strptime(fecha_desde, "%Y-%m-%d").date() if fecha_desde else None
+                  termino = datetime.strptime(fecha_hasta, "%Y-%m-%d").date() if fecha_hasta else None
+              except ValueError:
+                  print(f"Fecha inválida en {archivo.name}")
+                  continue
+              if inicio and termino and inicio > termino:
+                  print(f"Vigencia invertida en {archivo.name}")
+                  continue
+              if termino and hoy > termino:
+                  continue
 
               ruta_original = (
                   "avisos/" +
@@ -656,7 +655,7 @@ jobs:
 
                   prefijo_preview = (
                       carpeta_previews_avisos /
-                      f"aviso{numero:02d}"
+                      archivo.stem
                   )
 
                   subprocess.run(
@@ -677,7 +676,7 @@ jobs:
                   aviso["tipo"] = "pdf"
                   aviso["preview"] = (
                       "avisos/previews/" +
-                      f"aviso{numero:02d}.png"
+                      quote(archivo.stem + ".png", safe="")
                   )
 
               else:
