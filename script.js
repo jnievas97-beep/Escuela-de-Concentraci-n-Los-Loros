@@ -2945,8 +2945,6 @@ document.addEventListener("DOMContentLoaded", function () {
             superior.append(crear("span", "aviso-importante-etiqueta", "AVISO IMPORTANTE"), crear("span", "fecha-aviso-importante", fecha ? "Publicado el " + fecha : ""));
             cuerpo.append(superior, crear("h3", "", titulo));
             if (aviso.texto) cuerpo.append(crear("p", "texto-aviso-importante", aviso.texto));
-            const formatoFecha = f => f ? f.split("-").reverse().join("/") : "";
-            if (aviso.desde || aviso.hasta) cuerpo.append(crear("p", "fecha-aviso-importante", [aviso.desde ? "Desde " + formatoFecha(aviso.desde) : "", aviso.hasta ? "Hasta " + formatoFecha(aviso.hasta) : ""].filter(Boolean).join(" · ")));
             const tipo = aviso.tipo === "pdf" ? "pdf" : "imagen";
             const ruta = aviso.ruta;
             if (typeof ruta === "string" && ruta.trim() && aviso.tipo !== "texto") {
