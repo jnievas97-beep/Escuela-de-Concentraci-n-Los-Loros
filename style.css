@@ -14836,7 +14836,7 @@ body.portal-2027{
 .portal-2027 .boton-menu.activo{color:#071b2d!important;background:transparent!important;border-bottom-color:#f2c335!important}
 
 /* HOME rompe el contenedor tradicional */
-.portal-2027 #inicio>.inicio{width:100%;max-width:none!important;padding:0!important;margin:0!important}
+.portal-2027 #inicio>.inicio{width:100%!important;max-width:none!important;padding:0!important;margin:0!important}
 
 /* HERO editorial, pantalla amplia */
 .portal-2027 .hero-premium-inicio{
