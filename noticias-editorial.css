@@ -1,0 +1,36 @@
+/* Exclusivo para noticias escolares */
+#noticiasEscuelaLista{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+#noticiasEscuelaLista .noticias-escolares-tarjeta{display:flex;flex-direction:column;min-width:0;overflow:hidden;border-radius:14px}
+#noticiasEscuelaLista .noticias-escolares-tarjeta:first-child{grid-column:span 2;grid-row:span 2}
+#noticiasEscuelaLista .noticias-escolares-portada{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;display:block}
+#noticiasEscuelaLista .noticias-escolares-cuerpo{flex:1;display:flex;flex-direction:column;padding:18px;gap:8px}
+#noticiasEscuelaLista .noticias-escolares-leer{margin-top:auto;align-self:flex-start}
+#noticiasEscuelaDialogo.editorial-activo{position:fixed;inset:0;margin:auto;width:min(1200px,96vw);max-width:none;height:94dvh;max-height:none;padding:0;border:0;border-radius:16px;background:#fff;color:#182d40;overflow:auto;overscroll-behavior:contain}
+#noticiasEscuelaDialogo::backdrop{background:#101d2bd9}
+#noticiasEscuelaDialogo .noticias-escolares-dialogo-cabecera{position:sticky;top:0;z-index:5;background:#17354e;color:white;display:flex;justify-content:space-between;align-items:center;padding:12px 24px;gap:12px}
+#noticiasEscuelaDialogo .noticias-escolares-dialogo-cabecera button,.ne-boton{border:1px solid #c9d2dc;border-radius:8px;background:white;color:#17354e;padding:10px 14px;cursor:pointer;font:inherit;font-weight:600}
+#noticiasEscuelaDetalle{padding:clamp(18px,4vw,56px);max-width:1100px;margin:auto;box-sizing:border-box}
+#noticiasEscuelaDetalle .ne-kicker{color:#82611d;font-size:13px;letter-spacing:.12em;font-weight:800;text-transform:uppercase}
+#noticiasEscuelaDetalle h2{font-size:clamp(27px,4vw,48px);line-height:1.12;color:#17354e;margin:12px 0 16px;text-align:left;overflow-wrap:anywhere}
+#noticiasEscuelaDetalle .ne-portada{margin:24px 0;display:block;width:100%;max-height:540px;object-fit:contain;background:#edf1f4;border-radius:12px}
+#noticiasEscuelaDetalle .ne-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:40px;align-items:start}
+#noticiasEscuelaDetalle .noticias-escolares-parrafo{font-size:18px;line-height:1.8;color:#253849;text-align:left;margin:0 0 1.2em;max-width:75ch}
+.ne-relacionadas{border-left:3px solid #d6b45d;padding:0 0 0 18px}.ne-relacionadas h3{font-size:18px;margin:0 0 12px}.ne-relacionadas button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #dce3e9;color:#17354e;padding:12px 0;cursor:pointer;font:inherit}
+#noticiasEscuelaDetalle .noticias-escolares-galeria{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#noticiasEscuelaDetalle .noticias-escolares-foto-boton{padding:0;border:0;border-radius:8px;overflow:hidden;background:#edf1f4;cursor:zoom-in}
+#noticiasEscuelaDetalle .noticias-escolares-foto-boton img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;display:block}
+.ne-visor{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:16px;box-sizing:border-box;background:#10151c;color:white;overflow:auto}.ne-visor::backdrop{background:#10151c}.ne-visor[open]{display:flex;flex-direction:column;gap:12px}.ne-barra{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.ne-visor-marco{flex:1;min-height:0;overflow:auto;display:grid;place-items:center}.ne-visor-marco img{max-width:100%;max-height:72dvh;object-fit:contain;transform-origin:center}.ne-miniaturas{display:flex;gap:6px;overflow-x:auto;flex-shrink:0}.ne-miniaturas button{flex:0 0 64px;padding:2px;background:transparent;border:2px solid transparent;border-radius:5px}.ne-miniaturas button[aria-current=true]{border-color:#d6b45d}.ne-miniaturas img{width:100%;height:44px;object-fit:cover}.ne-visor button:focus-visible,.ne-boton:focus-visible{outline:3px solid #d6b45d;outline-offset:2px}
+@media(max-width:700px){#noticiasEscuelaLista{grid-template-columns:1fr;gap:12px}#noticiasEscuelaLista .noticias-escolares-tarjeta:first-child{grid-column:auto;grid-row:auto}#noticiasEscuelaLista .noticias-escolares-tarjeta:not(:first-child){display:grid;grid-template-columns:110px minmax(0,1fr)}#noticiasEscuelaLista .noticias-escolares-tarjeta:not(:first-child) .noticias-escolares-portada{height:100%;aspect-ratio:auto;object-fit:cover}#noticiasEscuelaLista .noticias-escolares-cuerpo{padding:12px}#noticiasEscuelaLista .noticias-escolares-tarjeta:not(:first-child) p{display:none}#noticiasEscuelaDialogo.editorial-activo{width:100%;height:100dvh;border-radius:0}#noticiasEscuelaDialogo .noticias-escolares-dialogo-cabecera{padding:10px 14px}#noticiasEscuelaDetalle{padding:20px 16px}#noticiasEscuelaDetalle .ne-cuerpo{display:block}#noticiasEscuelaDetalle .noticias-escolares-parrafo{font-size:17px;line-height:1.7}.ne-relacionadas{margin:24px 0}#noticiasEscuelaDetalle .noticias-escolares-galeria{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px}#noticiasEscuelaDetalle .noticias-escolares-foto-boton{flex:0 0 86%;scroll-snap-align:start}.ne-visor{padding:10px}.ne-visor-marco img{max-height:65dvh}}
+/* Portada editorial y archivo de noticias */
+#noticiasEscuelaLista{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;align-items:stretch}
+#noticiasEscuelaLista .noticias-escolares-tarjeta[hidden]{display:none!important}
+#noticiasEscuelaLista .noticias-escolares-tarjeta:first-child{grid-column:auto;grid-row:auto}
+#noticiasEscuelaLista .ne-principal{grid-column:1 / span 2!important;grid-row:1 / span 3!important}
+#noticiasEscuelaLista .ne-principal .noticias-escolares-portada{aspect-ratio:16/9;object-fit:contain;background:#e8edf1}
+#noticiasEscuelaLista .ne-principal h3{font-size:clamp(24px,3vw,38px);line-height:1.15}
+#noticiasEscuelaLista .ne-secundaria{display:grid;grid-template-columns:100px minmax(0,1fr);grid-column:3}
+#noticiasEscuelaLista .ne-secundaria .noticias-escolares-portada{height:100%;min-height:100px;object-fit:cover;aspect-ratio:auto}
+#noticiasEscuelaLista .ne-secundaria p{display:none}#noticiasEscuelaLista .ne-secundaria h3{font-size:16px}#noticiasEscuelaLista .ne-secundaria .noticias-escolares-cuerpo{padding:12px}
+#noticiasEscuelaLista.ne-pocas .ne-principal{grid-row:auto!important;grid-column:1/-1!important}#noticiasEscuelaLista.ne-pocas .ne-secundaria{grid-column:auto}
+.ne-inicio{max-width:1100px;margin:0 auto 24px;padding:20px;border-radius:16px;background:#edf2f6;color:#17354e}.ne-inicio h3{margin:0 0 12px;color:#17354e}.ne-inicio-portada{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;margin-bottom:14px;background:white;border-radius:12px;overflow:hidden}.ne-inicio-portada img{width:100%;height:100%;max-height:340px;object-fit:contain;background:#e5ebf0}.ne-inicio-portada .noticias-escolares-cuerpo{padding:18px}.ne-inicio-portada h3{font-size:clamp(20px,3vw,30px)}
+@media(max-width:700px){#noticiasEscuelaLista{grid-template-columns:1fr}#noticiasEscuelaLista .ne-principal{grid-column:1!important;grid-row:auto!important}#noticiasEscuelaLista .ne-secundaria{grid-column:1;grid-template-columns:110px minmax(0,1fr)}.ne-inicio{padding:12px}.ne-inicio-portada{grid-template-columns:1fr;gap:0}.ne-inicio-portada img{max-height:240px}}
