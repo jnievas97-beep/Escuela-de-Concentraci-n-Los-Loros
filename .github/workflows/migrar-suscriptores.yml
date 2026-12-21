@@ -1,0 +1,170 @@
+name: Migrar suscriptores a Firebase
+
+on:
+  workflow_dispatch:
+    inputs:
+      importar:
+        description: "Marcar solo para importar. Sin marcar: diagnóstico sin escritura."
+        type: boolean
+        default: false
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: migrar-suscriptores-firebase
+  cancel-in-progress: false
+
+jobs:
+  migracion:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Instalar cliente de Google
+        run: |
+          python3 -m venv "$RUNNER_TEMP/migracion-firebase"
+          "$RUNNER_TEMP/migracion-firebase/bin/pip" install --quiet 'google-auth>=2.40.3,<3' 'requests>=2.32.4,<3'
+
+      - name: Comprobar o importar suscriptores
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUSCRIPTORES_SHEET_ID: ${{ secrets.SUSCRIPTORES_SHEET_ID }}
+          IMPORTAR: ${{ inputs.importar }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/migracion-firebase/bin/python" - <<'PY'
+          import hashlib
+          import json
+          import math
+          import os
+          import re
+          import sys
+          from datetime import datetime, timezone
+          from urllib.parse import quote
+
+          PROJECT = "escuela-los-loros"
+          ACCOUNT = "notificaciones-los-loros@escuela-los-loros.iam.gserviceaccount.com"
+          BASE = f"https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents"
+          COLLECTION = "suscriptores_migrados"
+
+          def serial(value):
+              if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+                  return float(value)
+              return None
+
+          def select(rows):
+              if not rows or len(rows[0]) < 6:
+                  raise ValueError("No se encontraron las seis columnas esperadas.")
+              header = [str(x).strip().casefold() for x in rows[0]]
+              if header[0] != "token fcm" or header[5] != "estado":
+                  raise ValueError("Encabezados inesperados: se requiere Token FCM en A y Estado en F.")
+              groups = {}
+              invalid = 0
+              for raw in rows[1:]:
+                  row = list(raw) + [""] * max(0, 6 - len(raw))
+                  if not any(str(x).strip() for x in row):
+                      continue
+                  token = str(row[0]).strip()
+                  state = str(row[5]).strip().casefold()
+                  if not re.fullmatch(r"[A-Za-z0-9:_\-]{20,4096}", token) or state not in {"activo", "inactivo"}:
+                      invalid += 1
+                      continue
+                  groups.setdefault(token, []).append((state, serial(row[2])))
+              selected = []
+              inactive = 0
+              ambiguous = 0
+              for token, entries in groups.items():
+                  states = {x[0] for x in entries}
+                  if len(states) == 1:
+                      active = "activo" in states
+                  else:
+                      # Ante conflicto, no reactivar por error un token dado de baja.
+                      if any(x[1] is None for x in entries):
+                          ambiguous += 1
+                          continue
+                      newest = max(x[1] for x in entries)
+                      active = all(x[0] == "activo" for x in entries if x[1] == newest)
+                  if active:
+                      selected.append(token)
+                  else:
+                      inactive += 1
+              duplicates = sum(len(v) - 1 for v in groups.values())
+              return selected, inactive, ambiguous, invalid, duplicates
+
+          def main():
+              from google.oauth2 import service_account
+              from google.auth.transport.requests import AuthorizedSession
+
+              info = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+              if info.get("project_id") != PROJECT or info.get("client_email") != ACCOUNT:
+                  raise ValueError("La credencial no pertenece a la cuenta de servicio esperada.")
+              sheet_id = os.environ["SUSCRIPTORES_SHEET_ID"].strip()
+              if not re.fullmatch(r"[A-Za-z0-9_-]{20,150}", sheet_id):
+                  raise ValueError("El secreto de la planilla debe contener solo su ID, sin URL.")
+              mode = os.environ["IMPORTAR"].lower()
+              if mode not in {"true", "false"}:
+                  raise ValueError("Modo de ejecución incorrecto.")
+              write = mode == "true"
+
+              sheets = AuthorizedSession(service_account.Credentials.from_service_account_info(
+                  info, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"]))
+              db = AuthorizedSession(service_account.Credentials.from_service_account_info(
+                  info, scopes=["https://www.googleapis.com/auth/datastore"]))
+
+              r = sheets.get(
+                  f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/" + quote("Suscriptores!A:F", safe=""),
+                  params={"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER"},
+                  timeout=45)
+              if r.status_code != 200:
+                  raise RuntimeError(f"Google Sheets respondió HTTP {r.status_code}. Verificar API, ID y permiso Lector.")
+              tokens, inactive, ambiguous, invalid, duplicates = select(r.json().get("values", []))
+
+              r = db.get(f"{BASE}/{COLLECTION}", params={"pageSize": 1, "mask.fieldPaths": "actualizadoEn"}, timeout=45)
+              if r.status_code != 200:
+                  raise RuntimeError(f"Firestore respondió HTTP {r.status_code}. Verificar cuenta, rol Datastore y base de datos.")
+              print("Conexiones a Sheets y Firestore: OK.")
+              print(f"Activos únicos para importar: {len(tokens)}")
+              print(f"Inactivos excluidos: {inactive}")
+              print(f"Filas duplicadas: {duplicates}")
+              print(f"Conflictos sin fecha válida omitidos: {ambiguous}")
+              print(f"Filas inválidas omitidas: {invalid}")
+              if not write:
+                  print("DIAGNÓSTICO COMPLETADO. No se escribió ningún documento ni se enviaron notificaciones.")
+                  return
+              if not tokens:
+                  raise ValueError("No hay suscriptores activos válidos. No se realizó la importación.")
+
+              created = existing = 0
+              for token in tokens:
+                  doc_id = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                  body = {"fields": {
+                      "token": {"stringValue": token},
+                      "actualizadoEn": {"timestampValue": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
+                  }}
+                  r = db.post(f"{BASE}/{COLLECTION}",
+                              params={"documentId": doc_id, "mask.fieldPaths": "actualizadoEn"},
+                              json=body, timeout=45)
+                  if r.status_code in (200, 201):
+                      created += 1
+                  elif r.status_code == 409 and r.json().get("error", {}).get("status") == "ALREADY_EXISTS":
+                      existing += 1
+                  else:
+                      raise RuntimeError(f"Importación interrumpida: Firestore HTTP {r.status_code}. Creados: {created}; ya existentes: {existing}. Se puede reintentar sin duplicar.")
+              print(f"IMPORTACIÓN COMPLETADA: {created} nuevos, {existing} existentes.")
+              print("No se modificó la planilla original y no se enviaron notificaciones.")
+
+          try:
+              main()
+          except (ValueError, RuntimeError) as e:
+              # Solo se muestran mensajes propios, nunca contenido de respuestas o credenciales.
+              if type(e) in (ValueError, RuntimeError) and str(e).startswith(("No se encontraron", "Encabezados inesperados", "La credencial no", "El secreto de", "Modo de", "Google Sheets respondió", "Firestore respondió", "No hay suscriptores", "Importación interrumpida")):
+                  print("ERROR:", str(e), file=sys.stderr)
+              else:
+                  print("ERROR de configuración o datos. Revisar los secretos sin mostrarlos.", file=sys.stderr)
+              sys.exit(1)
+          except Exception as e:
+              print("ERROR de conexión o ejecución:", type(e).__name__, file=sys.stderr)
+              sys.exit(1)
+          PY
