@@ -1,0 +1,112 @@
+name: Diagnostico Firebase FCM
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: diagnostico-fcm-los-loros
+  cancel-in-progress: false
+
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Instalar cliente de Google
+        run: |
+          python3 -m venv "$RUNNER_TEMP/diagnostico-fcm"
+          "$RUNNER_TEMP/diagnostico-fcm/bin/pip" install --quiet 'google-auth>=2.40.3,<3' 'requests>=2.32.4,<3'
+      - name: Validar envio directo sin distribuir mensajes
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/diagnostico-fcm/bin/python" - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from collections import Counter
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import AuthorizedSession
+
+          PROJECT = "escuela-los-loros"
+          ACCOUNT = "notificaciones-los-loros@escuela-los-loros.iam.gserviceaccount.com"
+          BASE = f"https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents"
+          FCM = f"https://fcm.googleapis.com/v1/projects/{PROJECT}/messages:send"
+
+          def main():
+              credentials = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+              if credentials.get("project_id") != PROJECT or credentials.get("client_email") != ACCOUNT:
+                  print("ERROR: credencial de cuenta de servicio inesperada.")
+                  return 1
+              db = AuthorizedSession(service_account.Credentials.from_service_account_info(
+                  credentials, scopes=["https://www.googleapis.com/auth/datastore"]))
+              fcm = AuthorizedSession(service_account.Credentials.from_service_account_info(
+                  credentials, scopes=["https://www.googleapis.com/auth/firebase.messaging"]))
+              tokens = set()
+              for collection in ("suscriptores_migrados", "suscriptores_web"):
+                  params = {"pageSize": 300, "mask.fieldPaths": "token"}
+                  while True:
+                      response = db.get(f"{BASE}/{collection}", params=params, timeout=40)
+                      if response.status_code != 200:
+                          print(f"ERROR de Firestore: HTTP {response.status_code}")
+                          return 1
+                      result = response.json()
+                      for doc in result.get("documents", []):
+                          token = doc.get("fields", {}).get("token", {}).get("stringValue", "")
+                          if re.fullmatch(r"[A-Za-z0-9:_\-]{20,4096}", token):
+                              tokens.add(token)
+                      page = result.get("nextPageToken")
+                      if not page:
+                          break
+                      params["pageToken"] = page
+              print(f"Registros unicos en Firebase: {len(tokens)}")
+              if not tokens:
+                  print("ERROR: no existen tokens para validar.")
+                  return 1
+              accepted = 0
+              errors = Counter()
+              for token in sorted(tokens):
+                  payload = {"validate_only": True, "message": {
+                      "token": token,
+                      "data": {
+                          "titulo": "Escuela de Concentración Los Loros",
+                          "cuerpo": "Diagnóstico técnico (no se entrega).",
+                          "enlace": "https://concentracionlosloros.cl/",
+                          "tipo": "diagnostico",
+                          "tag": "diagnostico-fcm"
+                      },
+                      "webpush": {"headers": {"TTL": "60", "Urgency": "high"}}
+                  }}
+                  response = fcm.post(FCM, json=payload, timeout=40)
+                  if response.status_code == 200:
+                      accepted += 1
+                  else:
+                      try:
+                          error = response.json().get("error", {})
+                          known = {"UNREGISTERED", "SENDER_ID_MISMATCH", "INVALID_ARGUMENT", "QUOTA_EXCEEDED", "UNAVAILABLE", "INTERNAL", "THIRD_PARTY_AUTH_ERROR", "UNAUTHENTICATED", "PERMISSION_DENIED"}
+                          status = error.get("status")
+                          for detail in error.get("details", []):
+                              if detail.get("errorCode") in known:
+                                  status = detail["errorCode"]
+                          label = status if status in known else "OTRO"
+                      except Exception:
+                          label = "OTRO"
+                      errors[(response.status_code, label)] += 1
+              print(f"Solicitudes de validacion aceptadas por FCM: {accepted}")
+              for (http, code), count in sorted(errors.items()):
+                  print(f"HTTP {http} / {code}: {count}")
+              print("VALIDATE_ONLY: no se enviaron notificaciones ni se modificaron registros.")
+              return 0 if accepted and not any(http not in (400, 404, 410) or code not in ("UNREGISTERED", "INVALID_ARGUMENT") for http, code in errors) else 1
+
+          try:
+              sys.exit(main())
+          except Exception as e:
+              print("ERROR de conexión o configuración:", type(e).__name__)
+              sys.exit(1)
+          PY
