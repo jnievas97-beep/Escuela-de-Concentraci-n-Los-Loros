@@ -8921,7 +8921,7 @@ window.addEventListener("load", function () {
 
 
 /* =========================================================
-   NOTIFICACIONES PÚBLICAS FCM · FASE 1 COMPLETA · 20260907-4
+   NOTIFICACIONES PÚBLICAS FCM · FIRESTORE · 20261221
    Noticias · Comunicados · Avisos importantes
    Resincronización automática del token al abrir/volver a la PWA.
 ========================================================= */
@@ -8940,11 +8940,14 @@ window.addEventListener("load", function () {
 
     const VAPID_PUBLICA = "BGdd3M34jY-u5u9zf3Nq19o8NCCldRCEoMi7gitbea-_aUTel-nslISWJ4hqcIRzAaQDbYlEnfefaQSyxVdDsC8";
     const CLAVE_TOKEN_LOCAL = "escuelaLosLorosFcmToken";
-    const CLAVE_ULTIMO_REGISTRO = "escuelaLosLorosFcmUltimoRegistro";
-    const ENDPOINT_REGISTRO = (window.ESCUELA_NOTIFICACIONES && window.ESCUELA_NOTIFICACIONES.endpointRegistro) || "";
+    const CLAVE_REGISTRO_FIRESTORE = "escuelaLosLorosFcmFirestoreV1";
+    const INTERVALO_REGISTRO = 24 * 60 * 60 * 1000;
+    let sdkRegistro = null;
+    let registroConfirmado = false;
+    let diagnosticoMostrado = false;
 
     // Evita llamadas repetidas por focus/pageshow/visibilitychange casi simultáneos.
-    // No reemplaza el registro en Apps Script: cada nueva apertura real vuelve a sincronizar.
+    // El token se verifica al volver a la PWA; Firestore se actualiza como máximo una vez al día si no cambia.
     const INTERVALO_REINTENTO_SESION = 60 * 1000;
     let ultimaSincronizacionSesion = 0;
     let sincronizacionEnCurso = null;
@@ -8968,29 +8971,88 @@ window.addEventListener("load", function () {
         return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
     }
 
-    async function registrarTokenPublico(token) {
-        if (!ENDPOINT_REGISTRO || ENDPOINT_REGISTRO.indexOf("script.google.com/macros/s/") === -1) {
-            console.warn("Falta configurar el endpoint público de notificaciones.");
-            return false;
-        }
-
-        const ahora = Date.now();
-        const cuerpo = new URLSearchParams();
-        cuerpo.set("accion", "suscribir");
-        cuerpo.set("token", token);
-        cuerpo.set("origen", location.origin + location.pathname);
-        cuerpo.set("plataforma", esIOS() ? "iOS/iPadOS" : (navigator.userAgent || "").slice(0, 180));
-
-        await fetch(ENDPOINT_REGISTRO, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-            body: cuerpo.toString(),
-            keepalive: true
+    function cargarSDK(nombre) {
+        if (typeof firebase[nombre] === "function") return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+            const nodo = document.createElement("script");
+            nodo.src = "https://www.gstatic.com/firebasejs/12.18.0/firebase-" + nombre + "-compat.js";
+            nodo.async = true;
+            const reloj = setTimeout(function () {
+                nodo.remove();
+                reject(new Error("Tiempo de espera de Firebase " + nombre));
+            }, 20000);
+            nodo.onload = function () {
+                clearTimeout(reloj);
+                if (typeof firebase[nombre] === "function") resolve();
+                else reject(new Error("Firebase " + nombre + " no disponible"));
+            };
+            nodo.onerror = function () {
+                clearTimeout(reloj);
+                nodo.remove();
+                reject(new Error("No se pudo cargar Firebase " + nombre));
+            };
+            document.head.appendChild(nodo);
         });
+    }
 
-        localStorage.setItem(CLAVE_ULTIMO_REGISTRO, String(ahora));
-        return true;
+    function leerRegistro() {
+        try { return JSON.parse(localStorage.getItem(CLAVE_REGISTRO_FIRESTORE) || "null"); }
+        catch (_) { return null; }
+    }
+
+    function conLimite(promesa, ms) {
+        let reloj;
+        return Promise.race([promesa, new Promise(function (_, reject) {
+            reloj = setTimeout(function () { reject(new Error("Tiempo de espera de registro")); }, ms);
+        })]).finally(function () { clearTimeout(reloj); });
+    }
+
+    async function registrarTokenPublico(token, forzar) {
+        if (!sdkRegistro) {
+            sdkRegistro = Promise.all([cargarSDK("auth"), cargarSDK("firestore")]).catch(function (error) {
+                sdkRegistro = null;
+                throw error;
+            });
+        }
+        await sdkRegistro;
+        const auth = firebase.auth();
+        // Esperar a que se restaure la identidad anónima persistente.
+        const usuarioInicial = await conLimite(new Promise(function (resolve, reject) {
+            let cancelar = auth.onAuthStateChanged(function (usuario) {
+                cancelar();
+                resolve(usuario);
+            }, function (error) {
+                cancelar();
+                reject(error);
+            });
+        }), 20000);
+        const usuario = usuarioInicial || (await conLimite(auth.signInAnonymously(), 20000)).user;
+        if (!usuario || !usuario.uid) throw new Error("No se obtuvo identidad de Firebase.");
+        const anterior = leerRegistro();
+        const ahora = Date.now();
+        if (!forzar && anterior && anterior.uid === usuario.uid && anterior.token === token &&
+            ahora >= anterior.fecha && ahora - anterior.fecha < INTERVALO_REGISTRO) {
+            registroConfirmado = true;
+            mostrarDiagnostico(usuario.uid);
+            return;
+        }
+        // La promesa solo confirma éxito cuando Firestore acepta la escritura.
+        await conLimite(firebase.firestore().collection("suscriptores_web").doc(usuario.uid).set({
+            token: token,
+            actualizadoEn: firebase.firestore.FieldValue.serverTimestamp()
+        }), 30000);
+        localStorage.setItem(CLAVE_REGISTRO_FIRESTORE, JSON.stringify({
+            uid: usuario.uid, token: token, fecha: ahora
+        }));
+        registroConfirmado = true;
+        mostrarDiagnostico(usuario.uid);
+    }
+
+    function mostrarDiagnostico(uid) {
+        if (!diagnosticoMostrado && new URLSearchParams(location.search).get("diagnosticoNotificaciones") === "1") {
+            diagnosticoMostrado = true;
+            window.prompt("Identificador de este dispositivo para una prueba individual. No es el token FCM.", uid);
+        }
     }
 
     function instalarRecepcionEnPrimerPlano(messaging) {
@@ -9005,27 +9067,24 @@ window.addEventListener("load", function () {
         });
     }
 
-    async function obtenerTokenYRegistrar() {
-        if (!("serviceWorker" in navigator) || !window.firebase) return "";
+    async function obtenerTokenYRegistrar(forzar) {
+        if (!("serviceWorker" in navigator) || !window.firebase) throw new Error("Notificaciones no disponibles");
         if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
 
         const messaging = firebase.messaging();
         instalarRecepcionEnPrimerPlano(messaging);
 
-        const registro = await navigator.serviceWorker.ready;
-        const token = await messaging.getToken({
+        const registro = await conLimite(navigator.serviceWorker.ready, 20000);
+        const token = await conLimite(messaging.getToken({
             vapidKey: VAPID_PUBLICA,
             serviceWorkerRegistration: registro
-        });
+        }), 30000);
 
         if (!token) throw new Error("Firebase no entregó un token de registro.");
 
         const anterior = localStorage.getItem(CLAVE_TOKEN_LOCAL) || "";
+        await registrarTokenPublico(token, forzar);
         localStorage.setItem(CLAVE_TOKEN_LOCAL, token);
-
-        // Siempre vuelve a informar el token vigente a Apps Script.
-        // Si Firebase lo cambió, se registra el nuevo; si es el mismo, se actualiza su fecha y queda Activo.
-        await registrarTokenPublico(token);
 
         if (anterior && anterior !== token) {
             console.info("FCM renovó el token de este dispositivo y fue registrado nuevamente.");
@@ -9039,17 +9098,19 @@ window.addEventListener("load", function () {
         if (!navigator.onLine) return false;
 
         const ahora = Date.now();
-        if (!forzar && ahora - ultimaSincronizacionSesion < INTERVALO_REINTENTO_SESION) return true;
         if (sincronizacionEnCurso) return sincronizacionEnCurso;
+        if (!forzar && ahora - ultimaSincronizacionSesion < INTERVALO_REINTENTO_SESION) return registroConfirmado;
 
         ultimaSincronizacionSesion = ahora;
         sincronizacionEnCurso = (async function () {
             try {
-                await obtenerTokenYRegistrar();
+                await obtenerTokenYRegistrar(forzar);
                 actualizarEstadoBotones();
                 return true;
             } catch (e) {
-                console.warn("No fue posible resincronizar FCM:", e);
+                console.warn("No fue posible resincronizar FCM:", e && e.code ? e.code : "registro pendiente");
+                registroConfirmado = false;
+                actualizarEstadoBotones();
                 return false;
             } finally {
                 sincronizacionEnCurso = null;
@@ -9083,7 +9144,10 @@ window.addEventListener("load", function () {
                 return;
             }
 
-            await sincronizarTokenAutomaticamente(true);
+            if (!await sincronizarTokenAutomaticamente(true)) {
+                mostrarToastNotificaciones("El permiso está concedido, pero no se pudo registrar el dispositivo. Inténtalo nuevamente.");
+                return;
+            }
             actualizarEstadoBotones();
             mostrarToastNotificaciones("Notificaciones activadas. Desde ahora recibirás Noticias, Comunicados y Avisos Importantes de la Escuela.");
         } catch (error) {
@@ -9101,7 +9165,9 @@ window.addEventListener("load", function () {
         const texto = boton.querySelector("span:last-child");
         const token = localStorage.getItem(CLAVE_TOKEN_LOCAL);
 
-        if (Notification.permission === "granted" && token) {
+        const guardado = leerRegistro();
+        if (Notification.permission === "granted" && token && registroConfirmado &&
+            guardado && guardado.token === token) {
             boton.classList.add("notificaciones-activas");
             boton.hidden = true;
             if (texto) texto.textContent = "Notificaciones activadas";
@@ -9130,7 +9196,7 @@ window.addEventListener("load", function () {
 
         // Si el teléfono recupera Internet, vuelve a registrar el token.
         window.addEventListener("online", function () {
-            sincronizarTokenAutomaticamente(true);
+            sincronizarTokenAutomaticamente(false);
         });
     }
 
@@ -9147,9 +9213,8 @@ window.addEventListener("load", function () {
         actualizarEstadoBotones();
         conectarResincronizacionAutomatica();
 
-        // IMPORTANTE: si el permiso ya existe, cada nueva apertura de la PWA
-        // consulta a Firebase el token vigente y lo vuelve a registrar en Apps Script.
-        sincronizarTokenAutomaticamente(true);
+        // Los permisos existentes se conservan y el token se verifica al abrir la PWA.
+        sincronizarTokenAutomaticamente(false);
     });
 })();
 
