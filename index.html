@@ -4487,112 +4487,35 @@ body.portal-2027 .menu-grupo-titulo .menu-grupo-flecha {background-color:rgba(25
 </div>
 </section>
 <!-- =====================================================
-     JUSTIFICACIÓN DE INASISTENCIAS - MODO PRUEBA
+     JUSTIFICACIÓN DE INASISTENCIAS - ACCESO AL SERVICIO
 ====================================================== -->
 <section class="pagina" id="justificarInasistencia">
 <div class="contenedor">
 <div class="titulo-pagina">
-<h2>Justificar Inasistencia</h2>
-<p>Formulario para que padres, madres y apoderados puedan registrar una justificación de inasistencia.</p>
+<h2>Justificación de Inasistencias</h2>
+<p>Servicio en línea para padres, madres y apoderados.</p>
 </div>
 
-<div class="justificacion-aviso-prueba justificacion-aviso-activo" role="status">
-<strong>Envío de justificación</strong>
-<span>Complete los antecedentes solicitados. Los datos serán enviados al registro de justificaciones del establecimiento. El documento de respaldo es opcional.</span>
-</div>
+<div class="justificacion-formulario" aria-labelledby="tituloServicioJustificacion">
+<h3 id="tituloServicioJustificacion" style="color:var(--azul-oscuro);margin:0 0 14px;">Justifica la inasistencia de tu estudiante</h3>
+<p style="line-height:1.65;margin:0 0 20px;">Este servicio tiene como finalidad facilitar a los padres, madres y apoderados la justificación de las inasistencias de sus estudiantes, permitiendo al Equipo de Convivencia Escolar revisar los antecedentes y realizar el seguimiento correspondiente.</p>
 
-<form class="justificacion-formulario" id="formularioJustificacion" novalidate>
-<div class="justificacion-grid">
+<div class="justificacion-grid" style="margin-bottom:22px;">
 <div class="justificacion-campo justificacion-campo-ancho">
-<label for="justificacionEstudiante">Nombre completo del estudiante <span aria-hidden="true">*</span></label>
-<input autocomplete="name" id="justificacionEstudiante" name="estudiante" required type="text" placeholder="Ej.: Nombre y apellidos del estudiante"/>
-</div>
-
-<div class="justificacion-campo">
-<label for="justificacionCurso">Curso <span aria-hidden="true">*</span></label>
-<select id="justificacionCurso" name="curso" required>
-<option value="">Seleccione un curso</option>
-<option>NT1 - Pre Kinder</option>
-<option>NT2 - Kinder</option>
-<option>1° Básico</option>
-<option>2° Básico</option>
-<option>3° Básico</option>
-<option>4° Básico</option>
-<option>5° Básico</option>
-<option>6° Básico</option>
-<option>7° Básico</option>
-<option>8° Básico</option>
-<option>1° Medio</option>
-<option>2° Medio</option>
-<option>3° Medio</option>
-<option>4° Medio</option>
-<option>Opción 4</option>
-<option>Opción 4 Laboral</option>
-</select>
-</div>
-
-<div class="justificacion-campo">
-<label for="justificacionFechaDesde">Fecha de inicio de la inasistencia *</label>
-<input type="date" id="justificacionFechaDesde" name="fechaDesde" required>
-</div>
-
-<div class="justificacion-campo">
-<label for="justificacionFechaHasta">Fecha de término de la inasistencia *</label>
-<input type="date" id="justificacionFechaHasta" name="fechaHasta" required>
-<small>Si la inasistencia corresponde a un solo día, seleccione la misma fecha en ambos campos.</small>
-</div>
-
-<div class="justificacion-campo">
-<label for="justificacionMotivo">Motivo de la inasistencia <span aria-hidden="true">*</span></label>
-<select id="justificacionMotivo" name="motivo" required>
-<option value="">Seleccione un motivo</option>
-<option>Motivo de salud</option>
-<option>Atención médica</option>
-<option>Situación familiar</option>
-<option>Trámite personal o familiar</option>
-<option>Viaje dentro del país</option>
-<option>Viaje al extranjero</option>
-<option>Otro motivo</option>
-</select>
-</div>
-
-<div class="justificacion-campo">
-<label for="justificacionRespaldo" id="justificacionRespaldoLabel">Documento de respaldo (opcional)</label>
-<input accept=".pdf,.jpg,.jpeg,.png,.webp" id="justificacionRespaldo" name="respaldo" type="file"/>
-<small id="justificacionRespaldoAyuda">Puede adjuntar PDF, JPG, PNG o WEBP, con un máximo de 5 MB.</small>
-</div>
-
-<div class="justificacion-campo justificacion-campo-ancho">
-<label for="justificacionDetalle">Detalle de la justificación <span aria-hidden="true">*</span></label>
-<textarea id="justificacionDetalle" name="detalle" required rows="5" maxlength="1000" placeholder="Explique brevemente el motivo de la inasistencia."></textarea>
-<small>Máximo 1000 caracteres.</small>
-</div>
-
-<div class="justificacion-campo">
-<label for="justificacionApoderado">Nombre del apoderado/a <span aria-hidden="true">*</span></label>
-<input id="justificacionApoderado" name="apoderado" required type="text" placeholder="Nombre y apellidos"/>
-</div>
-
-<div class="justificacion-campo">
-<label for="justificacionContacto">Teléfono o correo de contacto <span aria-hidden="true">*</span></label>
-<input id="justificacionContacto" name="contacto" required type="text" placeholder="Ej.: +56 9... o correo@ejemplo.cl"/>
-</div>
-
-<div class="justificacion-campo justificacion-campo-ancho">
-<label class="justificacion-confirmacion">
-<input id="justificacionConfirmacion" required type="checkbox"/>
-<span>Confirmo que los antecedentes ingresados son correctos y corresponden a la justificación de inasistencia del estudiante.</span>
-</label>
+<strong style="color:var(--azul-oscuro);">A través de este servicio podrás:</strong>
+<ul style="list-style:disc;padding-left:24px;margin:12px 0 0;line-height:1.85;">
+<li>Justificar uno o más días de inasistencia.</li>
+<li>Adjuntar certificados médicos u otros documentos de respaldo.</li>
+<li>Obtener un comprobante de recepción de la justificación.</li>
+<li>Enviar los antecedentes al Equipo de Convivencia Escolar.</li>
+</ul>
 </div>
 </div>
 
-<div class="justificacion-acciones">
-<button class="justificacion-boton-enviar" type="submit">Enviar justificación</button>
-<button class="justificacion-boton-limpiar" type="reset">Limpiar formulario</button>
+<div class="justificacion-acciones" style="margin-top:0;">
+<a id="accesoSistemaJustificacion" class="justificacion-boton-enviar" href="https://script.google.com/macros/s/AKfycbwVkMQ7TuzNSbKHYFS4FXeUGSvy85c7lmjo-Rah4lX7QUfP2AIj46mpDwrtjtDZQ1DchA/exec" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box;text-align:center;">Acceder al sistema de justificación</a>
 </div>
-
-<div aria-live="polite" class="justificacion-resultado" hidden id="resultadoJustificacion"></div>
-</form>
+</div>
 </div>
 </section>
 
